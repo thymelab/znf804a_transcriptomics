@@ -1,0 +1,1177 @@
+---
+title: "znf_Isoform_analysis"
+output: html_document
+date: "2025-11-02"
+---
+
+
+
+```{r}
+#Set Working Directory
+setwd("/Users/brandonbastien/Desktop/Experiments/znf804aProject/R/isoforms")
+```
+
+```{r}
+# Install if needed:
+# BiocManager::install(c("tximport", "DESeq2"))
+
+library(tximport)
+library(DESeq2)
+library(readr)
+library(dplyr)
+```
+
+
+```{r}
+files <- list.files(pattern = "*.isoforms.results$", full.names = TRUE)
+```
+
+```{r}
+sample_info <- data.frame(
+  file = files,
+  sample_id = gsub(".isoforms.results", "", basename(files))
+)
+```
+
+
+```{r}
+#----------------------------------------------------------
+# 2. Extract genotype and condition from filenames
+#    (Assuming filenames follow pattern: Genotype_Condition_Sample#.isoforms.results)
+#----------------------------------------------------------
+sample_info$genotype  <- sapply(strsplit(sample_info$sample_id, "_"), `[`, 1)
+sample_info$condition <- sapply(strsplit(sample_info$sample_id, "_"), `[`, 2)
+sample_info$replicate <- sapply(strsplit(sample_info$sample_id, "_"), `[`, 3)
+```
+
+```{r}
+library(readr)
+
+# Replace with the path to your file
+iso_file <- "/Users/brandonbastien/Desktop/Experiments/znf804aProject/R/Isoforms/Mut_Dark_1.isoforms.results"
+
+# Quick look at first few rows
+iso_df <- read_tsv(iso_file)   # tab-delimited
+head(iso_df)
+
+# Check column names
+colnames(iso_df)
+```
+
+
+
+```{r}
+library(tximport)
+
+# Build paths to isoform result files
+files <- file.path("/Users/brandonbastien/Desktop/Experiments/znf804aProject/R/Isoforms", paste0(sample_info$sample_id, ".isoforms.results"))
+names(files) <- sample_info$sample_id
+
+# Import RSEM isoform data
+txi <- tximport(files, type = "rsem", txOut = TRUE)
+
+# Check summary
+str(txi)
+```
+
+
+```{r}
+library(DESeq2)
+library(dplyr)
+library(readr)
+library(tidyr)
+library(tximport)
+
+# -----------------------------
+# 1. Filter for Light samples
+# -----------------------------
+sample_info_light <- sample_info %>%
+  filter(condition == "Light")
+
+# -----------------------------
+# 2. Match files to filtered samples
+# -----------------------------
+files_light <- file.path("/Users/brandonbastien/Desktop/Experiments/znf804aProject/R/Isoforms",
+                         paste0(sample_info_light$sample_id, ".isoforms.results"))
+names(files_light) <- sample_info_light$sample_id
+
+# -----------------------------
+# 3. Import RSEM isoform data
+# -----------------------------
+txi_light <- tximport(files_light, type = "rsem", txOut = TRUE)
+
+# -----------------------------
+# 4. Build DESeq2 object
+# -----------------------------
+dds_light <- DESeqDataSetFromTximport(
+  txi = txi_light,
+  colData = sample_info_light,
+  design = ~ genotype
+)
+
+```
+
+
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+dds_light <- DESeq(dds_light)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_mut_vs_wt_light <- results(dds_light, contrast = c("genotype", "Mut", "WT"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_light[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+```{r}
+# Make sure the columns exist
+# Usually iso_df has: transcript_id, gene_id, length, effective_length, expected_count, TPM, FPKM
+#mapping <- iso_df %>% select(transcript_id, gene_id)
+head(iso_df)
+colnames(iso_df)
+mapping <- iso_df[, c("transcript_id", "gene_id")]
+```
+
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_mut_vs_wt_light) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_Mut_vs_WT_Light_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_mut_vs_wt_light)
+plotMA(res_mut_vs_wt_light, ylim = c(-4, 4))
+```
+
+
+_____REDONE FOR DARK________
+
+```{r}
+library(DESeq2)
+library(dplyr)
+library(readr)
+library(tidyr)
+library(tximport)
+
+# -----------------------------
+# 1. Filter for Light samples
+# -----------------------------
+sample_info_dark <- sample_info %>%
+  filter(condition == "Dark")
+
+# -----------------------------
+# 2. Match files to filtered samples
+# -----------------------------
+files_dark <- file.path("/Users/brandonbastien/Desktop/Experiments/znf804aProject/R/Isoforms",
+                         paste0(sample_info_dark$sample_id, ".isoforms.results"))
+names(files_dark) <- sample_info_dark$sample_id
+
+# -----------------------------
+# 3. Import RSEM isoform data
+# -----------------------------
+txi_dark <- tximport(files_dark, type = "rsem", txOut = TRUE)
+
+# -----------------------------
+# 4. Build DESeq2 object
+# -----------------------------
+dds_dark <- DESeqDataSetFromTximport(
+  txi = txi_dark,
+  colData = sample_info_dark,
+  design = ~ genotype
+)
+
+```
+
+
+
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+dds_dark <- DESeq(dds_dark)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_mut_vs_wt_dark <- results(dds_dark, contrast = c("genotype", "Mut", "WT"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_dark[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+```{r}
+# Make sure the columns exist
+# Usually iso_df has: transcript_id, gene_id, length, effective_length, expected_count, TPM, FPKM
+#mapping <- iso_df %>% select(transcript_id, gene_id)
+head(iso_df)
+colnames(iso_df)
+mapping <- iso_df[, c("transcript_id", "gene_id")]
+```
+
+
+
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_mut_vs_wt_dark) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_Mut_vs_WT_Dark_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_mut_vs_wt_dark)
+plotMA(res_mut_vs_wt_dark, ylim = c(-4, 4))
+```
+
+
+
+
+
+```{r}
+# ===============================================================
+# Annotate DESeq2 isoform results with gene symbols
+# ===============================================================
+
+library(dplyr)
+library(readr)
+library(biomaRt)
+
+
+# --------- Function to annotate a DESeq2 CSV ----------
+annotate_DE_isoforms <- function(csv_file, output_file, add_gene_symbols = TRUE) {
+  
+  # 1️⃣ Load DE results
+  df <- read_csv(csv_file, col_names = TRUE)
+  
+  # 2️⃣ Ensure first column is named transcript_id
+  if (!"transcript_id" %in% colnames(df)) {
+    names(df)[1] <- "transcript_id"
+  }
+  
+  # 3️⃣ Optional: Map gene symbols via Ensembl
+  if (add_gene_symbols) {
+    ensembl <- useMart("ensembl", dataset = "drerio_gene_ensembl")
+    
+    # Get unique gene_ids from your CSV
+    gene_ids <- unique(df$gene_id)
+    
+    gene_map <- getBM(
+      attributes = c("ensembl_gene_id", "external_gene_name"),
+      filters = "ensembl_gene_id",
+      values = gene_ids,
+      mart = ensembl
+    )
+    
+    # Merge gene symbols into your DE data
+    df <- df %>% left_join(gene_map, by = c("gene_id" = "ensembl_gene_id"))
+  }
+  
+  # 4️⃣ Save annotated CSV
+  write_csv(df, output_file)
+  
+  message("Annotated CSV saved to: ", output_file)
+}
+```
+
+```{r}
+annotate_DE_isoforms2 <- function(csv_file, output_file) {
+  df <- read_csv(csv_file, col_names = TRUE)
+  
+  if (!"transcript_id" %in% colnames(df)) {
+    names(df)[1] <- "transcript_id"
+  }
+  
+  # Only attempt biomaRt mapping if gene_id starts with "ENSDARG"
+  if (any(grepl("^ENSDARG", df$gene_id))) {
+    ensembl <- useMart("ensembl", dataset = "drerio_gene_ensembl")
+    gene_ids <- unique(df$gene_id)
+    
+    gene_map <- getBM(
+      attributes = c("ensembl_gene_id", "external_gene_name"),
+      filters = "ensembl_gene_id",
+      values = gene_ids,
+      mart = ensembl
+    )
+    
+    if (nrow(gene_map) > 0) {
+      df <- df %>% left_join(gene_map, by = c("gene_id" = "ensembl_gene_id"))
+    }
+  }
+  
+  write_csv(df, output_file)
+  message("Annotated CSV saved to: ", output_file)
+}
+```
+
+
+
+
+```{r}
+annotate_DE_isoforms2("DE_isoforms_Mut_vs_WT_Light_geneID.csv", 
+                     "DE_isoforms_Mut_vs_WT_Light_annotated.csv")
+```
+
+```{r}
+annotate_DE_isoforms2("DE_isoforms_Mut_vs_WT_Dark_geneID.csv", 
+                     "DE_isoforms_Mut_vs_WT_Dark_annotated.csv")
+
+```
+
+```{r}
+library(readr)
+library(dplyr)
+library(stringr)
+
+# ---- Inputs ----
+map_file <- "llgeneid_genename.csv"
+
+# ---- Load mapping ----
+map <- read_csv(map_file, show_col_types = FALSE)
+message("✅ Loaded mapping file with ", nrow(map), " entries.")
+
+# ---- Find all DEG files ----
+deg_files <- list.files(pattern = "DE_isoforms_.*_geneID\\.csv$")
+message("🔍 Found ", length(deg_files), " DEG files: ", paste(deg_files, collapse = ", "))
+
+# ---- Process each DEG file ----
+for (file in deg_files) {
+  message("\n📂 Processing file: ", file)
+  
+  # Read DEG file
+  deg <- read_csv(file, show_col_types = FALSE)
+  
+  # Merge using LLgeneID ↔ gene_id
+  deg_annotated <- deg %>%
+    left_join(map, by = c("gene_id" = "LLgeneID"))
+  
+  # Optional: count how many genes mapped
+  mapped_count <- sum(!is.na(deg_annotated$LLgeneAbbrev))
+  total <- nrow(deg_annotated)
+  message("🧬 Mapped ", mapped_count, " of ", total, " genes (", round(mapped_count/total*100, 1), "%).")
+  
+  # Create output name
+  output_file <- str_replace(file, "_geneID\\.csv$", "_geneAnnotated.csv")
+  
+  # Save output
+  write_csv(deg_annotated, output_file)
+  message("✅ Annotated file saved as: ", output_file)
+}
+
+message("\n🎉 All DEG files processed and annotated successfully!")
+```
+
+
+#Redone for hets
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+library(DESeq2)
+library(dplyr)
+library(readr)
+library(tidyr)
+library(tximport)
+dds_light <- DESeq(dds_light)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_het_vs_wt_light <- results(dds_light, contrast = c("genotype", "Het", "WT"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_dark[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+dds_dark <- DESeq(dds_dark)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_het_vs_wt_dark <- results(dds_dark, contrast = c("genotype", "Het", "WT"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_dark[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+dds_light <- DESeq(dds_light)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_mut_vs_het_light <- results(dds_light, contrast = c("genotype", "Mut", "Het"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_dark[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+dds_dark <- DESeq(dds_dark)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_mut_vs_het_dark <- results(dds_dark, contrast = c("genotype", "Mut", "Het"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_dark[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+#1
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_het_vs_wt_light) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_het_vs_wt_light_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_het_vs_wt_light)
+plotMA(res_het_vs_wt_light, ylim = c(-4, 4))
+```
+
+#2
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_het_vs_wt_dark) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_het_vs_wt_dark_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_het_vs_wt_dark)
+plotMA(res_het_vs_wt_dark, ylim = c(-4, 4))
+```
+
+#3
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_mut_vs_het_light) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_mut_vs_het_light_Dark_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_mut_vs_het_light)
+plotMA(res_mut_vs_het_light, ylim = c(-4, 4))
+```
+
+#4
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_mut_vs_het_dark) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_mut_vs_het_dark_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_mut_vs_het_dark)
+plotMA(res_mut_vs_het_dark, ylim = c(-4, 4))
+```
+
+```{r}
+# ===============================================================
+# Annotate DESeq2 isoform results with gene symbols
+# ===============================================================
+
+library(dplyr)
+library(readr)
+library(biomaRt)
+
+
+# --------- Function to annotate a DESeq2 CSV ----------
+annotate_DE_isoforms <- function(csv_file, output_file, add_gene_symbols = TRUE) {
+  
+  # 1️⃣ Load DE results
+  df <- read_csv(csv_file, col_names = TRUE)
+  
+  # 2️⃣ Ensure first column is named transcript_id
+  if (!"transcript_id" %in% colnames(df)) {
+    names(df)[1] <- "transcript_id"
+  }
+  
+  # 3️⃣ Optional: Map gene symbols via Ensembl
+  if (add_gene_symbols) {
+    ensembl <- useMart("ensembl", dataset = "drerio_gene_ensembl")
+    
+    # Get unique gene_ids from your CSV
+    gene_ids <- unique(df$gene_id)
+    
+    gene_map <- getBM(
+      attributes = c("ensembl_gene_id", "external_gene_name"),
+      filters = "ensembl_gene_id",
+      values = gene_ids,
+      mart = ensembl
+    )
+    
+    # Merge gene symbols into your DE data
+    df <- df %>% left_join(gene_map, by = c("gene_id" = "ensembl_gene_id"))
+  }
+  
+  # 4️⃣ Save annotated CSV
+  write_csv(df, output_file)
+  
+  message("Annotated CSV saved to: ", output_file)
+}
+```
+
+```{r}
+annotate_DE_isoforms2 <- function(csv_file, output_file) {
+  df <- read_csv(csv_file, col_names = TRUE)
+  
+  if (!"transcript_id" %in% colnames(df)) {
+    names(df)[1] <- "transcript_id"
+  }
+  
+  # Only attempt biomaRt mapping if gene_id starts with "ENSDARG"
+  if (any(grepl("^ENSDARG", df$gene_id))) {
+    ensembl <- useMart("ensembl", dataset = "drerio_gene_ensembl")
+    gene_ids <- unique(df$gene_id)
+    
+    gene_map <- getBM(
+      attributes = c("ensembl_gene_id", "external_gene_name"),
+      filters = "ensembl_gene_id",
+      values = gene_ids,
+      mart = ensembl
+    )
+    
+    if (nrow(gene_map) > 0) {
+      df <- df %>% left_join(gene_map, by = c("gene_id" = "ensembl_gene_id"))
+    }
+  }
+  
+  write_csv(df, output_file)
+  message("Annotated CSV saved to: ", output_file)
+}
+```
+
+
+
+#1
+```{r}
+annotate_DE_isoforms2("DE_isoforms_het_vs_wt_dark_geneID.csv", 
+                     "DE_isoforms_het_vs_wt_dark_annotated.csv")
+```
+#2
+```{r}
+annotate_DE_isoforms2("DE_isoforms_het_vs_wt_light_geneID.csv", 
+                     "DE_isoforms_het_vs_wt_light_annotated.csv")
+
+```
+#3
+```{r}
+annotate_DE_isoforms2("DE_isoforms_mut_vs_het_dark_geneID.csv", 
+                     "DE_isoforms_mut_vs_het_dark_annotated.csv")
+
+```
+#4
+```{r}
+annotate_DE_isoforms2("DE_isoforms_mut_vs_het_light_Dark_geneID.csv", 
+                     "DE_isoforms_mut_vs_het_light_annotated.csv")
+
+```
+
+```{r}
+library(readr)
+library(dplyr)
+library(stringr)
+
+# ---- Inputs ----
+map_file <- "llgeneid_genename.csv"
+
+# ---- Load mapping ----
+map <- read_csv(map_file, show_col_types = FALSE)
+message("✅ Loaded mapping file with ", nrow(map), " entries.")
+
+# ---- Find all DEG files ----
+deg_files <- list.files(pattern = "DE_isoforms_.*_geneID\\.csv$")
+message("🔍 Found ", length(deg_files), " DEG files: ", paste(deg_files, collapse = ", "))
+
+# ---- Process each DEG file ----
+for (file in deg_files) {
+  message("\n📂 Processing file: ", file)
+  
+  # Read DEG file
+  deg <- read_csv(file, show_col_types = FALSE)
+  
+  # Merge using LLgeneID ↔ gene_id
+  deg_annotated <- deg %>%
+    left_join(map, by = c("gene_id" = "LLgeneID"))
+  
+  # Optional: count how many genes mapped
+  mapped_count <- sum(!is.na(deg_annotated$LLgeneAbbrev))
+  total <- nrow(deg_annotated)
+  message("🧬 Mapped ", mapped_count, " of ", total, " genes (", round(mapped_count/total*100, 1), "%).")
+  
+  # Create output name
+  output_file <- str_replace(file, "_geneID\\.csv$", "_geneAnnotated.csv")
+  
+  # Save output
+  write_csv(deg_annotated, output_file)
+  message("✅ Annotated file saved as: ", output_file)
+}
+
+message("\n🎉 All DEG files processed and annotated successfully!")
+```
+
+
+
+
+
+
+
+
+
+# Light v Dark analyses
+
+```{r}
+library(DESeq2)
+library(dplyr)
+library(readr)
+library(tidyr)
+library(tximport)
+
+# -----------------------------
+# 1. Filter for Light samples
+# -----------------------------
+sample_info_wt <- sample_info %>%
+  filter(genotype == "WT")
+
+# -----------------------------
+# 2. Match files to filtered samples
+# -----------------------------
+files_wt <- file.path("/Users/brandonbastien/Desktop/Experiments/znf804aProject/R/Isoforms",
+                         paste0(sample_info_wt$sample_id, ".isoforms.results"))
+names(files_wt) <- sample_info_wt$sample_id
+
+# -----------------------------
+# 3. Import RSEM isoform data
+# -----------------------------
+txi_wt <- tximport(files_wt, type = "rsem", txOut = TRUE)
+
+# -----------------------------
+# 4. Build DESeq2 object
+# -----------------------------
+dds_wt <- DESeqDataSetFromTximport(
+  txi = txi_wt,
+  colData = sample_info_wt,
+  design = ~ condition
+)
+
+```
+```{r}
+library(DESeq2)
+library(dplyr)
+library(readr)
+library(tidyr)
+library(tximport)
+
+# -----------------------------
+# 1. Filter for Light samples
+# -----------------------------
+sample_info_mut <- sample_info %>%
+  filter(genotype == "Mut")
+
+# -----------------------------
+# 2. Match files to filtered samples
+# -----------------------------
+files_mut <- file.path("/Users/brandonbastien/Desktop/Experiments/znf804aProject/R/Isoforms",
+                         paste0(sample_info_mut$sample_id, ".isoforms.results"))
+names(files_mut) <- sample_info_mut$sample_id
+
+# -----------------------------
+# 3. Import RSEM isoform data
+# -----------------------------
+txi_mut <- tximport(files_mut, type = "rsem", txOut = TRUE)
+
+# -----------------------------
+# 4. Build DESeq2 object
+# -----------------------------
+dds_mut <- DESeqDataSetFromTximport(
+  txi = txi_mut,
+  colData = sample_info_mut,
+  design = ~ condition
+)
+
+```
+
+
+```{r}
+
+
+# -----------------------------
+# 1. Filter for Light samples
+# -----------------------------
+sample_info_het <- sample_info %>%
+  filter(genotype == "Het")
+
+# -----------------------------
+# 2. Match files to filtered samples
+# -----------------------------
+files_het <- file.path("/Users/brandonbastien/Desktop/Experiments/znf804aProject/R/Isoforms",
+                         paste0(sample_info_het$sample_id, ".isoforms.results"))
+names(files_het) <- sample_info_het$sample_id
+
+# -----------------------------
+# 3. Import RSEM isoform data
+# -----------------------------
+txi_het <- tximport(files_het, type = "rsem", txOut = TRUE)
+
+# -----------------------------
+# 4. Build DESeq2 object
+# -----------------------------
+dds_het <- DESeqDataSetFromTximport(
+  txi = txi_het,
+  colData = sample_info_het,
+  design = ~ condition
+)
+
+```
+
+
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+dds_wt <- DESeq(dds_wt)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_wt_light_v_dark <- results(dds_wt, contrast = c("condition", "Dark", "Light"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_dark[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+dds_het <- DESeq(dds_het)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_het_light_v_dark <- results(dds_het, contrast = c("condition", "Dark", "Light"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_dark[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+```{r}
+# -----------------------------
+# 5. Run DESeq2
+# -----------------------------
+dds_mut <- DESeq(dds_mut)
+
+# -----------------------------
+# 6. Extract results (Mut vs WT)
+# -----------------------------
+res_mut_light_v_dark <- results(dds_mut, contrast = c("condition", "Dark", "Light"))
+
+# -----------------------------
+# 7. Add gene_id column
+# -----------------------------
+# Read one of the isoforms.results files to get transcript -> gene mapping
+# (adjust path to match one of your Light samples)
+iso_file <- files_dark[1]  
+iso_df <- read_tsv(iso_file)
+```
+
+
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_wt_light_v_dark) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_wt_light_v_dark_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_wt_light_v_dark)
+plotMA(res_wt_light_v_dark, ylim = c(-4, 4))
+```
+
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_het_light_v_dark) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_het_light_v_dark_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_het_light_v_dark)
+plotMA(res_het_light_v_dark, ylim = c(-4, 4))
+```
+
+```{r}
+# Convert DESeq2 results to a data frame
+library(tibble) 
+
+
+res_df <- as.data.frame(res_mut_light_v_dark) %>%
+  rownames_to_column(var = "transcript_id") %>%  # transcript IDs are rownames
+  left_join(mapping, by = "transcript_id")       # merge in gene_id
+
+# -----------------------------
+# 8. Save annotated DE results
+# -----------------------------
+write.csv(res_df, "DE_isoforms_mut_light_v_dark_geneID.csv", row.names = FALSE)
+
+# -----------------------------
+# 9. Quick summaries / plots
+# -----------------------------
+summary(res_mut_light_v_dark)
+plotMA(res_mut_light_v_dark, ylim = c(-4, 4))
+```
+
+#1
+```{r}
+annotate_DE_isoforms2("DE_isoforms_wt_light_v_dark_geneID.csv", 
+                     "DE_isoforms_wt_light_v_dark_annotated.csv")
+```
+#2
+```{r}
+annotate_DE_isoforms2("DE_isoforms_het_light_v_dark_geneID.csv", 
+                     "DE_isoforms_het_light_v_dark_annotated.csv")
+
+```
+#3
+```{r}
+annotate_DE_isoforms2("DE_isoforms_mut_light_v_dark_geneID.csv", 
+                     "DE_isoforms_mut_light_v_dark_annotated.csv")
+
+```
+
+```{r}
+library(readr)
+library(dplyr)
+library(stringr)
+
+# ---- Inputs ----
+map_file <- "llgeneid_genename.csv"
+
+# ---- Load mapping ----
+map <- read_csv(map_file, show_col_types = FALSE)
+message("✅ Loaded mapping file with ", nrow(map), " entries.")
+
+# ---- Find all DEG files ----
+deg_files <- list.files(pattern = "DE_isoforms_.*_geneID\\.csv$")
+message("🔍 Found ", length(deg_files), " DEG files: ", paste(deg_files, collapse = ", "))
+
+# ---- Process each DEG file ----
+for (file in deg_files) {
+  message("\n📂 Processing file: ", file)
+  
+  # Read DEG file
+  deg <- read_csv(file, show_col_types = FALSE)
+  
+  # Merge using LLgeneID ↔ gene_id
+  deg_annotated <- deg %>%
+    left_join(map, by = c("gene_id" = "LLgeneID"))
+  
+  # Optional: count how many genes mapped
+  mapped_count <- sum(!is.na(deg_annotated$LLgeneAbbrev))
+  total <- nrow(deg_annotated)
+  message("🧬 Mapped ", mapped_count, " of ", total, " genes (", round(mapped_count/total*100, 1), "%).")
+  
+  # Create output name
+  output_file <- str_replace(file, "_geneID\\.csv$", "_geneAnnotated.csv")
+  
+  # Save output
+  write_csv(deg_annotated, output_file)
+  message("✅ Annotated file saved as: ", output_file)
+}
+
+message("\n🎉 All DEG files processed and annotated successfully!")
+```
+
+
+
+```{r}
+# Get normalized counts
+norm_counts <- counts(dds_het, normalized = TRUE)
+
+# Convert to dataframe
+norm_counts_df <- as.data.frame(norm_counts)
+
+# Add transcript_id column
+norm_counts_df$transcript_id <- rownames(norm_counts_df)
+
+# Move transcript_id to first column
+norm_counts_df <- norm_counts_df[, c("transcript_id", setdiff(names(norm_counts_df), "transcript_id"))]
+
+# Save
+write.csv(norm_counts_df, "Normalized_Isoform_Counts_Het.csv", row.names = FALSE)
+```
+
+
+
+
+
+
+
+
+
+
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+
+
+
+
+#ANALYIS OF ISOFORMS UP AND DOWN REGULATED WITHIN SAME GENE
+
+```{r}
+#Load Data of differentially expressed transcripts
+
+library(dplyr)
+library(readr)
+
+df_light_DET <- read_csv("DE_isoforms_Mut_vs_WT_Light_geneAnnotated.csv")
+df_dark_DET <- read_csv("DE_isoforms_Mut_vs_WT_Dark_geneAnnotated.csv")
+```
+
+```{r}
+#Identify genes with both up and down significant isoforms for light
+genes_both_dirs_light <- df_light_DET %>%
+  group_by(gene_id) %>%
+  summarize(
+    strict_up   = any(padj < 0.05 & log2FoldChange > 0),
+    strict_down = any(padj < 0.05 & log2FoldChange < 0),
+    loose_up    = any(padj < 0.10 & log2FoldChange > 0),
+    loose_down  = any(padj < 0.10 & log2FoldChange < 0),
+    .groups = "drop"
+  ) %>%
+  filter(
+    (strict_up   & loose_down) |
+    (strict_down & loose_up)
+  ) %>%
+  pull(gene_id)
+```
+
+```{r}
+#Pull ALL isoforms/transctipts of the select genes
+df_mixed_isoforms_light <- df_light_DET %>%
+  filter(gene_id %in% genes_both_dirs_light)
+
+```
+
+```{r}
+#Make output easier to look at
+df_mixed_isoforms_light <- df_mixed_isoforms_light %>%
+  arrange(gene_id, desc(log2FoldChange))
+```
+
+```{r}
+write_csv(df_mixed_isoforms_light, "genes_with_opposing_isoforms_Light_znf804a.csv")
+
+```
+
+```{r}
+#Repeat for the dark using genes found from the light
+df_mixed_isoforms_dark <- df_dark_DET %>%
+  filter(gene_id %in% genes_both_dirs_light)
+```
+
+```{r}
+#Make output easier to look at
+df_mixed_isoforms_dark <- df_mixed_isoforms_dark %>%
+  arrange(gene_id, desc(log2FoldChange))
+```
+
+```{r}
+write_csv(df_mixed_isoforms_dark, "genes_with_opposing_isoforms_dark_znf804a.csv")
+
+```
+
+
+
+#Identifying similar DET across both data sets
+```{r}
+library(dplyr)
+library(readr)
+
+df_light_transcripts <- read_csv("genes_with_opposing_isoforms_Light_znf804a.csv")
+df2_dark_transcripts <- read_csv("genes_with_opposing_isoforms_dark_znf804a.csv")
+```
+
+```{r}
+df_light_transcripts_sig <- df_light_transcripts %>%
+  filter(padj < 0.05)
+
+df2_dark_transcripts_sig <- df2_dark_transcripts %>%
+  filter(padj < 0.05)
+```
+
+```{r}
+shared_same_dir <- df_light_transcripts_sig %>%
+  inner_join(
+    df2_dark_transcripts_sig,
+    by = "transcript_id",
+    suffix = c("_ds1", "_ds2")
+  ) %>%
+  filter(
+    sign(log2FoldChange_ds1) == sign(log2FoldChange_ds2)
+  )
+```
+
+```{r}
+write_csv(
+  shared_same_dir,
+  "shared_transcripts_same_direction_light_dark_znf804a.csv"
+)
+```
+
+
+}}
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
